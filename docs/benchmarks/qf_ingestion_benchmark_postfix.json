@@ -1,0 +1,91 @@
+{
+  "onnx_threads": 4,
+  "embedder_warmup_ms": 552.63,
+  "documents": 13,
+  "total_bytes": 263609,
+  "total_chunks": 224,
+  "total_ingest_seconds": 75.455,
+  "docs_per_second": 0.17,
+  "chunks_per_second": 2.97,
+  "avg_ms_per_chunk": 336.85,
+  "per_doc": [
+    {
+      "filename": "00_Notify_README.md",
+      "bytes": 49659,
+      "chunks": 26,
+      "ingest_ms": 8494.43
+    },
+    {
+      "filename": "01_docs_01_PRD.md",
+      "bytes": 9004,
+      "chunks": 6,
+      "ingest_ms": 2782.0
+    },
+    {
+      "filename": "02_docs_02_TRD.md",
+      "bytes": 20968,
+      "chunks": 16,
+      "ingest_ms": 5048.97
+    },
+    {
+      "filename": "03_docs_03_APP_FLOW.md",
+      "bytes": 15281,
+      "chunks": 13,
+      "ingest_ms": 3938.52
+    },
+    {
+      "filename": "04_docs_04_UI_UX_DESIGN_BRIEF.md",
+      "bytes": 21794,
+      "chunks": 17,
+      "ingest_ms": 5056.75
+    },
+    {
+      "filename": "05_docs_05_BACKEND_SCHEMA.md",
+      "bytes": 14341,
+      "chunks": 14,
+      "ingest_ms": 4217.67
+    },
+    {
+      "filename": "06_docs_06_IMPLEMENTATION_PLAN.md",
+      "bytes": 19899,
+      "chunks": 15,
+      "ingest_ms": 4186.77
+    },
+    {
+      "filename": "07_docs_DEMO_SCRIPT.md",
+      "bytes": 7018,
+      "chunks": 4,
+      "ingest_ms": 1242.92
+    },
+    {
+      "filename": "08_build_BACKEND_BASELINE_V1.md",
+      "bytes": 9162,
+      "chunks": 7,
+      "ingest_ms": 2115.27
+    },
+    {
+      "filename": "09_build_FEATURE_MATRIX.md",
+      "bytes": 20975,
+      "chunks": 16,
+      "ingest_ms": 5116.79
+    },
+    {
+      "filename": "10_build_REGRESSION_MATRIX.md",
+      "bytes": 8903,
+      "chunks": 8,
+      "ingest_ms": 2860.94
+    },
+    {
+      "filename": "11_deployment_AZURE_VM_DEPLOYMENT_GUIDE.md",
+      "bytes": 16471,
+      "chunks": 39,
+      "ingest_ms": 14957.74
+    },
+    {
+      "filename": "12_Hybrid-RAG_README.md",
+      "bytes": 50134,
+      "chunks": 43,
+      "ingest_ms": 15053.4
+    }
+  ]
+}

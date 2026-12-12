@@ -302,6 +302,26 @@ def load_demo_documents(db: Session = Depends(get_db)):
 @router.get("")
 def list_documents(db: Session = Depends(get_db)):
     docs = db.query(Document).order_by(Document.created_at.desc()).all()
+    counts_map: dict[uuid.UUID, int] = {}
+    has_aggregate_counts = False
+    doc_ids = [d.id for d in docs if getattr(d, "id", None) is not None]
+    if doc_ids:
+        rows = (
+            db.query(DocumentChunk.document_id, func.count(DocumentChunk.id))
+            .filter(DocumentChunk.document_id.in_(doc_ids))
+            .group_by(DocumentChunk.document_id)
+            .all()
+        )
+        if isinstance(rows, list):
+            has_aggregate_counts = True
+            for row in rows:
+                try:
+                    doc_id, chunk_count = row
+                except (TypeError, ValueError):
+                    continue
+                if isinstance(chunk_count, int) and not isinstance(chunk_count, bool):
+                    counts_map[doc_id] = chunk_count
+
     return [
         {
             "id": str(d.id),
@@ -309,7 +329,11 @@ def list_documents(db: Session = Depends(get_db)):
             "file_type": d.file_type,
             "size_bytes": d.size_bytes,
             "chunking_strategy": d.chunking_strategy,
-            "chunk_count": len(d.chunks),
+            "chunk_count": (
+                counts_map.get(d.id, 0)
+                if has_aggregate_counts
+                else (len(d.chunks) if getattr(d, "chunks", None) else 0)
+            ),
             "status": getattr(d, "status", "ready") or "ready",
             "error_message": getattr(d, "error_message", None),
             "is_evictable": d.is_evictable,
@@ -325,12 +349,22 @@ def get_document_status(document_id: uuid.UUID, db: Session = Depends(get_db)):
     doc = db.get(Document, document_id)
     if not doc:
         raise HTTPException(404, "Document not found")
+    raw_count = (
+        db.query(func.count(DocumentChunk.id))
+        .filter(DocumentChunk.document_id == doc.id)
+        .scalar()
+    )
+    chunk_count = (
+        raw_count
+        if isinstance(raw_count, int) and not isinstance(raw_count, bool)
+        else (len(doc.chunks) if getattr(doc, "chunks", None) else 0)
+    )
     return {
         "document_id": str(doc.id),
         "filename": doc.filename,
         "status": getattr(doc, "status", "ready") or "ready",
         "error_message": getattr(doc, "error_message", None),
-        "chunk_count": len(doc.chunks) if doc.chunks else 0,
+        "chunk_count": chunk_count,
         "chunking_strategy": doc.chunking_strategy,
     }
 

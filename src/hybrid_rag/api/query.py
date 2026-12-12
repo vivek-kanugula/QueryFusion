@@ -53,6 +53,7 @@ class QueryRequest(BaseModel):
     query_expansion: bool = False
     enable_crag: bool = True
     adaptive_alpha: bool = False
+    adaptive_rerank: bool = True
 
 
 def _sse_event(event: str, data: dict) -> str:
@@ -150,6 +151,7 @@ async def stream_query(request: QueryRequest, raw_request: Request):
             chunking_strategy=request.chunking_strategy,
             alpha=effective_alpha,
             rerank_enabled=request.rerank_enabled,
+            adaptive_rerank=request.adaptive_rerank,
             temperature=request.temperature,
             document_ids=doc_ids,
             expand_queries=request.query_expansion,

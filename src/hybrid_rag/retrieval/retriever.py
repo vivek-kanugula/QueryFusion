@@ -8,6 +8,7 @@ Hybrid: concurrent Dense + Sparse, fused with weighted Reciprocal Rank Fusion
 from __future__ import annotations
 
 import logging
+import os
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -25,7 +26,53 @@ from hybrid_rag.schemas.pipeline import (
 
 logger = logging.getLogger(__name__)
 
-_retrieval_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="retrieval")
+_retrieval_pool = ThreadPoolExecutor(
+    max_workers=max(4, min(8, os.cpu_count() or 4)),
+    thread_name_prefix="retrieval",
+)
+
+
+def _has_rrf_consensus_skip(
+    candidates: list[CandidateResult], ratio_threshold: float
+) -> tuple[bool, str] | None:
+    meta0 = candidates[0].metadata or {}
+    if "dense_rank" not in meta0 and "sparse_rank" not in meta0:
+        return None
+
+    d_rank0 = meta0.get("dense_rank")
+    s_rank0 = meta0.get("sparse_rank")
+    if d_rank0 == 1 and s_rank0 == 1:
+        return True, "rrf_unanimous_rank1"
+
+    if s_rank0 == 1 and d_rank0 is not None and d_rank0 <= 3:
+        s0_raw = meta0.get("sparse_score")
+        other_sparse = [
+            float((c.metadata or {}).get("sparse_score"))
+            for c in candidates[1:]
+            if (c.metadata or {}).get("sparse_score") is not None
+        ]
+        if s0_raw is not None:
+            if not other_sparse or max(other_sparse) <= 1e-9:
+                return True, "rrf_sparse_dominant_confirmed"
+            sparse_ratio = float(s0_raw) / max(other_sparse)
+            if sparse_ratio >= ratio_threshold:
+                return True, f"rrf_sparse_dominant_{sparse_ratio:.2f}"
+
+    if d_rank0 == 1 and s_rank0 is not None and s_rank0 <= 2:
+        d0_raw = meta0.get("dense_score")
+        other_dense = [
+            float((c.metadata or {}).get("dense_score"))
+            for c in candidates[1:]
+            if (c.metadata or {}).get("dense_score") is not None
+        ]
+        if (
+            d0_raw is not None
+            and float(d0_raw) >= 0.70
+            and (not other_dense or (float(d0_raw) - max(other_dense)) >= 0.04)
+        ):
+            return True, "rrf_dense_confirmed_lead"
+
+    return None
 
 
 def should_skip_reranker(
@@ -41,6 +88,9 @@ def should_skip_reranker(
     ratio = s1 / s2
     if ratio >= ratio_threshold:
         return True, f"high_confidence_ratio_{ratio:.2f}"
+    consensus = _has_rrf_consensus_skip(candidates, ratio_threshold)
+    if consensus is not None:
+        return consensus
     return False, f"ambiguous_ratio_{ratio:.2f}"
 
 
@@ -170,6 +220,8 @@ def rrf_fuse(
 
     dense_ranks = {c.chunk_id: c.rank for c in dense_candidates}
     sparse_ranks = {c.chunk_id: c.rank for c in sparse_candidates}
+    dense_scores = {c.chunk_id: float(c.score) for c in dense_candidates}
+    sparse_scores = {c.chunk_id: float(c.score) for c in sparse_candidates}
 
     # Deterministic sequence: preserve dense order followed by sparse order
     seen: set[str] = set()
@@ -216,6 +268,8 @@ def rrf_fuse(
         base_meta = dict(src_c.metadata) if src_c and src_c.metadata else {}
         base_meta["dense_rank"] = d_rank if in_dense else None
         base_meta["sparse_rank"] = s_rank if in_sparse else None
+        base_meta["dense_score"] = dense_scores.get(chunk_id)
+        base_meta["sparse_score"] = sparse_scores.get(chunk_id)
         base_meta["rank_delta"] = (
             abs(d_rank - s_rank)
             if in_dense and in_sparse and d_rank is not None and s_rank is not None

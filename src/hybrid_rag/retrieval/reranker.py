@@ -48,7 +48,7 @@ def get_reranker():
                 _reranker = TextCrossEncoder(
                     model_name=settings.reranker_model,
                     cache_dir=settings.fastembed_cache_path,
-                    threads=1,
+                    threads=settings.onnx_threads,
                 )
     return _reranker
 
@@ -121,7 +121,11 @@ def rerank_candidates(
         )
 
     reranker = get_reranker()
-    documents = [c.content if c.content else c.chunk_id for c in candidates]
+    max_chars = int(getattr(settings, "reranker_max_chars", 0) or 0)
+    documents = [
+        ((c.content[:max_chars] if max_chars > 0 else c.content) if c.content else c.chunk_id)
+        for c in candidates
+    ]
 
     # Serialize inference across threads to cap memory spikes
     with _inference_lock:

@@ -2,11 +2,29 @@ import json
 import os
 from typing import Annotated
 
-os.environ.setdefault("OMP_NUM_THREADS", "1")
-os.environ.setdefault("ONNXRUNTIME_INTRA_OP_THREAD_NUM", "1")
-
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+def _default_onnx_threads() -> int:
+    explicit = os.getenv("OMP_NUM_THREADS") or os.getenv("ONNXRUNTIME_INTRA_OP_THREAD_NUM")
+    if explicit:
+        try:
+            return max(1, int(explicit))
+        except ValueError:
+            pass
+    cpu_limit_raw = os.getenv("CONTAINER_CPU_LIMIT")
+    if cpu_limit_raw:
+        try:
+            return max(1, min(4, int(float(cpu_limit_raw))))
+        except ValueError:
+            pass
+    return max(1, min(4, os.cpu_count() or 1))
+
+
+_DEFAULT_ONNX_THREADS = _default_onnx_threads()
+os.environ.setdefault("OMP_NUM_THREADS", str(_DEFAULT_ONNX_THREADS))
+os.environ.setdefault("ONNXRUNTIME_INTRA_OP_THREAD_NUM", str(_DEFAULT_ONNX_THREADS))
 
 _DEFAULT_DEV_CORS_ORIGINS = [
     "http://localhost:5173",
@@ -58,9 +76,11 @@ class Settings(BaseSettings):
     )
     db_pool_pre_ping: bool = True
     db_pool_recycle: int = 180
-    db_pool_size: int = 2
-    db_max_overflow: int = 0
+    db_pool_size: int = 10
+    db_max_overflow: int = 10
     db_pool_timeout: int = 10
+    onnx_threads: int = Field(default_factory=_default_onnx_threads)
+    reranker_max_chars: int = 0
 
     @field_validator("database_url", "database_url_direct", mode="before")
     @classmethod

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import threading
 from functools import lru_cache
 
@@ -20,12 +19,10 @@ def get_embedder() -> TextEmbedding:
     if _embedder is None:
         with _embedder_lock:
             if _embedder is None:
-                cpu_limit = float(os.getenv("CONTAINER_CPU_LIMIT", "1.0"))
-                threads = 2 if cpu_limit >= 2.0 else 1
                 _embedder = TextEmbedding(
                     model_name=settings.embedding_model,
                     cache_dir=settings.fastembed_cache_path,
-                    threads=threads,
+                    threads=settings.onnx_threads,
                 )
     return _embedder
 
