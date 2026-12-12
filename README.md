@@ -19,7 +19,9 @@
 
 ## Table of Contents
 
+- [What Is QueryFusion?](#what-is-queryfusion)
 - [Why QueryFusion?](#why-queryfusion)
+- [End-to-End Application Flow](#end-to-end-application-flow)
 - [Verified Benchmarks & Empirical IR Proof](#verified-benchmarks--empirical-ir-proof)
 - [System Architecture & UML Diagrams](#system-architecture--uml-diagrams)
   - [Hybrid Retrieval & Generation Pipeline Architecture](#1-hybrid-retrieval--generation-pipeline-architecture)
@@ -35,14 +37,36 @@
 
 ---
 
+## What Is QueryFusion?
+
+**QueryFusion (`Hybrid-RAG`)** is a full-stack Retrieval-Augmented Generation and information-retrieval benchmarking platform built with **Python 3.12**, **FastAPI**, **PostgreSQL (`pgvector` HNSW)**, **BM25s**, **FastEmbed ONNX**, and **React 19 / TypeScript**.
+
+Instead of hiding retrieval behind an opaque wrapper, QueryFusion provides an inspectable four-module workspace (**Documents**, **Q&A**, **Diagnostics**, and **Evaluation**) where users upload source documents, stream grounded answers with citations, compare chunking splits side by side, and inspect candidate scores across Dense, Sparse, RRF Fusion, and Cross-Encoder stages.
+
+---
+
 ## Why QueryFusion?
 
-Standard vector-only RAG fails silently on exact API identifiers, error codes, SQL column names, and multi-hop architectural concepts. **QueryFusion** treats retrieval as an inspectable, benchmarked engineering pipeline rather than a black box:
+Standard dense-vector RAG struggles with real engineering corpora for three practical reasons:
 
-- **Dual-Arm Hybrid Search ($\alpha$-RRF):** Executes PostgreSQL `pgvector` HNSW cosine similarity and in-memory `BM25s` lexical retrieval concurrently via a bounded thread pool (`min(8, cpu_count)`), fusing rankings with weighted Reciprocal Rank Fusion ($k = 60$).
-- **Adaptive Cross-Encoder Consensus Bypass:** Scores top RRF candidates and skips redundant `BAAI/bge-reranker-base` ONNX inference whenever both arms agree unanimously on `#1` or a top candidate dominates with sufficient margin — cutting median query latency by **`162.6x`** while preserving unambiguous top hits.
-- **Zero-Allocation Streaming & Stage Observability:** Streams real-time SSE milestones (`started`, `dense`, `sparse`, `rrf`, `rerank`, `retrieval_complete`, `generation`, `verification`, `corrective_fallback`, `completed`) and exposes full 4-stage candidate diffs via `/api/traces/{trace_id}`.
-- **Dual-Index Atomicity:** Synchronizes writes across PostgreSQL (`documents` + `document_chunks` HNSW) and `Bm25Store` with compensating rollback on failures and an explicit consistency reconciler.
+1. **Exact Identifiers Get Missed:** Dense embeddings capture paraphrased concepts well, but frequently lose precision on exact API endpoints, SQL column names, configuration flags, or error codes (where lexical BM25 excels).
+2. **Naive Cross-Encoder Reranking Is Slow on CPU:** Running a cross-encoder over every candidate adds seconds of ONNX CPU latency per query, even on straightforward queries where dense and sparse retrievers already agree on the top document.
+3. **Silent Hallucinations Lack Traceability:** Without per-claim verification, corrective fallbacks, or stage-by-stage trace inspection, users cannot tell whether a bad answer came from chunking, retrieval, or generation.
+
+QueryFusion solves these together by fusing dual-arm hybrid search ($\alpha$-RRF), bypassing redundant cross-encoder scoring via RRF consensus detection, verifying generated claims with Corrective RAG (CRAG) fallbacks, and exposing every stage live over SSE.
+
+---
+
+## End-to-End Application Flow
+
+From document upload to cited answer streaming and evaluation, execution follows six stages:
+
+1. **Document Upload & Adaptive Chunking:** Users upload PDF, Markdown, HTML, TXT, or DOCX files (or load sample engineering docs) through the UI or `POST /api/v1/documents` (`?background=true`). Each file creates a `processing` record, gets parsed into structured sections (`ParsedDocument`), and splits using `fixed`, `structure`, `semantic`, or `auto` chunking.
+2. **Dual-Index Ingestion (`pgvector` + `BM25s`):** Chunks are embedded locally via `BAAI/bge-small-en-v1.5` (384-d ONNX) and written transactionally into PostgreSQL `documents` + `document_chunks` (HNSW cosine index) while `Bm25Store` updates the stemmed lexical index. Progress streams via `GET /api/jobs/{job_id}/events` (or `GET /api/v1/documents/{id}/status`), with compensating rollback if either index write fails before marking the document `ready`.
+3. **Query Classification & Parallel Hybrid Retrieval:** When a question arrives at `POST /api/query/stream`, optional `adaptive_alpha` classifies intent (`exact-identifier`, `factual-lookup`, `multi-concept`) to tune $\alpha$. Dense vector search (`pgvector` HNSW, LRU-cached query embedding) and sparse `BM25s` retrieval then execute concurrently on top-30 candidates and merge via weighted Reciprocal Rank Fusion ($\alpha$-RRF, $k=60$).
+4. **Adaptive Cross-Encoder Consensus Gate:** With `adaptive_rerank=true`, `_has_rrf_consensus_skip` / `should_skip_reranker` checks whether dense and sparse arms agree unanimously on rank `#1` or a top hit holds a dominant lead (`ratio >= 1.35`). Clear winners skip cross-encoder inference (`~0 ms` rerank); ambiguous top candidates are scored cleanly by `BAAI/bge-reranker-base`.
+5. **Grounded Generation, NLI Verification & CRAG:** Surviving chunks are assembled with lost-in-the-middle ordering and passed to **Google Gemini**, **Groq**, or **Ollama** (fronted by PostgreSQL `LLMCache`), yielding inline `[1]`, `[2]` citations. NLI claim verification computes `CompositeConfidence`; if confidence drops below `0.5` (`enable_crag=true`), `execute_corrective_fallback` performs recovery re-retrieval.
+6. **Live SSE Streaming & 4-Stage Diagnostics:** Every milestone (`started`, `dense`, `sparse`, `rrf`, `rerank`, `retrieval_complete`, `generation`, `verification`, `corrective_fallback`, `answer`, `completed`) streams to the Q&A view in real time, and `GET /api/traces/{trace_id}` opens the 4-stage candidate diff inside the Diagnostics inspector.
 
 ---
 
