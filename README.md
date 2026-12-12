@@ -39,13 +39,19 @@
 
 ## What Is QueryFusion?
 
+<div align="justify">
+
 **QueryFusion (`Hybrid-RAG`)** is a full-stack Retrieval-Augmented Generation and information-retrieval benchmarking platform built with **Python 3.12**, **FastAPI**, **PostgreSQL (`pgvector` HNSW)**, **BM25s**, **FastEmbed ONNX**, and **React 19 / TypeScript**.
 
 Instead of hiding retrieval behind an opaque wrapper, QueryFusion provides an inspectable four-module workspace (**Documents**, **Q&A**, **Diagnostics**, and **Evaluation**) where users upload source documents, stream grounded answers with citations, compare chunking splits side by side, and inspect candidate scores across Dense, Sparse, RRF Fusion, and Cross-Encoder stages.
 
+</div>
+
 ---
 
 ## Why QueryFusion?
+
+<div align="justify">
 
 Standard dense-vector RAG struggles with real engineering corpora for three practical reasons:
 
@@ -55,9 +61,13 @@ Standard dense-vector RAG struggles with real engineering corpora for three prac
 
 QueryFusion solves these together by fusing dual-arm hybrid search ($\alpha$-RRF), bypassing redundant cross-encoder scoring via RRF consensus detection, verifying generated claims with Corrective RAG (CRAG) fallbacks, and exposing every stage live over SSE.
 
+</div>
+
 ---
 
 ## End-to-End Application Flow
+
+<div align="justify">
 
 From document upload to cited answer streaming and evaluation, execution follows six stages:
 
@@ -67,6 +77,8 @@ From document upload to cited answer streaming and evaluation, execution follows
 4. **Adaptive Cross-Encoder Consensus Gate:** With `adaptive_rerank=true`, `_has_rrf_consensus_skip` / `should_skip_reranker` checks whether dense and sparse arms agree unanimously on rank `#1` or a top hit holds a dominant lead (`ratio >= 1.35`). Clear winners skip cross-encoder inference (`~0 ms` rerank); ambiguous top candidates are scored cleanly by `BAAI/bge-reranker-base`.
 5. **Grounded Generation, NLI Verification & CRAG:** Surviving chunks are assembled with lost-in-the-middle ordering and passed to **Google Gemini**, **Groq**, or **Ollama** (fronted by PostgreSQL `LLMCache`), yielding inline `[1]`, `[2]` citations. NLI claim verification computes `CompositeConfidence`; if confidence drops below `0.5` (`enable_crag=true`), `execute_corrective_fallback` performs recovery re-retrieval.
 6. **Live SSE Streaming & 4-Stage Diagnostics:** Every milestone (`started`, `dense`, `sparse`, `rrf`, `rerank`, `retrieval_complete`, `generation`, `verification`, `corrective_fallback`, `answer`, `completed`) streams to the Q&A view in real time, and `GET /api/traces/{trace_id}` opens the 4-stage candidate diff inside the Diagnostics inspector.
+
+</div>
 
 ---
 
@@ -86,9 +98,13 @@ From document upload to cited answer streaming and evaluation, execution follows
 | **`hybrid_rerank`** *(post-fix)* | 12 | 0.6417 | 0.4091 | 0.2667 | 0.3502 | 0.6250 | **1.0000** | **9,196.77 ms** | **10,295.92 ms** | 0 / 12 |
 | **`hybrid_rerank_adaptive`** *(post-fix)* | 12 | 0.6111 | 0.3263 | 0.2167 | 0.2530 | 0.6250 | **1.0000** | **123.46 ms** | 11,239.48 ms | **6 / 12 (50%)** |
 
+<div align="justify">
+
 - **+22.2% Overall MRR Lift:** `hybrid_rrf` improved Mean Reciprocal Rank from `0.5476` (`dense_only`) to **`0.6691`** and reached **`0.8000`** multi-concept MRR (`1.0000` with cross-encoder reranking).
 - **162.6x Median Speedup (`hybrid_rerank_adaptive`):** Adding RRF consensus detection safely bypassed cross-encoder scoring on **6 / 12 (50%)** queries, dropping median wall latency from `20,076.24 ms` &rarr; **`123.46 ms`** (and CPU-aware ONNX threading sped up full reranking **`2.22x`** at p50: `20,414.98 ms` &rarr; **`9,196.77 ms`**).
 - **Corpus Ingestion Speedup:** Scaling ONNX CPU threads (`min(4, cpu_count)`) reduced full 13-file / 224-chunk ingestion from `163.548 s` (`1.37 chunks/s`) &rarr; **`75.455 s` (`2.97 chunks/s`, `2.17x` faster)**.
+
+</div>
 
 ### 2. High-Concurrency & Live FastAPI `k6` Load Benchmarks
 
@@ -297,10 +313,14 @@ erDiagram
 
 ## Core Engineering Features
 
+<div align="justify">
+
 - **Query Intent Classification & Dynamic $\alpha$ Tuning:** Distinguishes exact-identifier queries, factual lookups, and multi-concept reasoning to bias fusion weight $\alpha$ toward lexical or dense matches.
 - **Pluggable Multi-Provider LLM Router & Cache:** Supports **Google Gemini** (`gemini-3.5-flash-lite` / `gemini-3.5-flash`), **Groq** (`openai/gpt-oss-20b`), and local **Ollama** models behind a PostgreSQL-backed `LLMCache` and per-IP burst/daily quota enforcement.
 - **Chunking Strategy Comparator:** Side-by-side chunk boundary & overlap analyzer across `fixed`, `structure` (heading/page aware), `semantic` (cosine similarity shift detection), and `auto` strategies (`GET /api/v1/documents/{id}/chunk-comparison`).
 - **Per-Claim NLI Verification & Corrective RAG:** Scores claim faithfulness against source passages; triggers `execute_corrective_fallback` when composite confidence falls below `0.5`.
+
+</div>
 
 ---
 
